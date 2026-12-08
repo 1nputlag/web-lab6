@@ -1,4 +1,9 @@
+# openapi.yaml — контракт API у форматі OpenAPI 3.1 (design-first: написано ДО коду).
+# З цього файлу main.js будує Swagger UI на /docs. Перевірка: npx @redocly/cli lint openapi.yaml
+#
+# Версія специфікації OpenAPI.
 openapi: 3.1.0
+# Загальна інформація про API.
 info:
   title: URL Shortener API
   version: 1.0.0
@@ -10,10 +15,13 @@ info:
   license:
     name: MIT
     identifier: MIT
+# Базова адреса: з неї Swagger UI відправляє запити "Try it out".
 servers:
   - url: http://localhost:8080
     description: Локальний запуск у Docker
+# Авторизації немає: security: [] явно каже, що доступ відкритий.
 security: []
+# Групи операцій — розділи в Swagger UI.
 tags:
   - name: Links
     description: Керування короткими посиланнями
@@ -22,13 +30,17 @@ tags:
   - name: Service
     description: Стан сервісу
 
+# paths — усі шляхи і методи API.
 paths:
+  # Колекція посилань: GET — список, POST — створення.
   /api/links:
     get:
       tags: [Links]
+      # operationId — унікальна назва операції.
       operationId: listLinks
       summary: Отримати перелік усіх посилань
       description: Повертає всі посилання, від найновішого до найстарішого.
+      # responses — усі можливі коди відповіді цієї операції.
       responses:
         '200':
           description: Масив посилань (може бути порожнім)
@@ -36,6 +48,7 @@ paths:
             application/json:
               schema:
                 type: array
+                # $ref — посилання на спільну схему в components, щоб не дублювати опис.
                 items:
                   $ref: '#/components/schemas/Link'
         '500':
@@ -47,12 +60,14 @@ paths:
       description: |
         Код генерує сервер (7 символів A-Z, a-z, 0-9), якщо клієнт не передав alias.
         Одну й ту саму адресу можна скоротити кілька разів: щоразу створюється нове посилання з власним лічильником.
+      # Тіло запиту: JSON за схемою CreateLinkRequest.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateLinkRequest'
+            # Приклади тіла, які можна вибрати в Swagger UI.
             examples:
               generated:
                 summary: Код згенерує сервер
@@ -66,6 +81,7 @@ paths:
       responses:
         '201':
           description: Посилання створено
+          # Заголовок Location з адресою нового ресурсу (res.location у routes/links.js).
           headers:
             Location:
               description: Адреса створеного ресурсу в API
@@ -78,6 +94,7 @@ paths:
                 $ref: '#/components/schemas/Link'
         '400':
           $ref: '#/components/responses/BadRequest'
+        # 409 — alias уже зайнятий (помилка 23505 від PostgreSQL).
         '409':
           description: Запропонований alias уже зайнятий
           content:
@@ -90,7 +107,9 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  # Окреме посилання за кодом: GET, PATCH, DELETE.
   /api/links/{code}:
+    # Параметр {code} спільний для всіх методів цього шляху.
     parameters:
       - $ref: '#/components/parameters/Code'
     get:
@@ -108,6 +127,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+    # PATCH, а не PUT: змінюється лише url.
     patch:
       tags: [Links]
       operationId: updateLinkUrl
@@ -137,6 +157,7 @@ paths:
       operationId: deleteLink
       summary: Видалити посилання
       responses:
+        # 204 — успіх без тіла відповіді.
         '204':
           description: Посилання видалено (тіла відповіді немає)
         '404':
@@ -144,6 +165,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  # Перехід за коротким посиланням — у корені сервера, не під /api.
   /{code}:
     parameters:
       - $ref: '#/components/parameters/Code'
@@ -155,6 +177,7 @@ paths:
         Перенаправляє на оригінальну адресу кодом 302 і збільшує лічильник переходів на 1.
         Код 302 (а не 301) обрано, щоб браузер не кешував перенаправлення і кожен перехід проходив через сервер.
       responses:
+        # 302 — тимчасове перенаправлення: браузер не кешує, кожен перехід проходить через сервер і рахується.
         '302':
           description: Перенаправлення на оригінальну адресу
           headers:
@@ -168,6 +191,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  # Перевірка стану сервера і бази.
   /health:
     get:
       tags: [Service]
@@ -183,6 +207,7 @@ paths:
               example:
                 status: ok
                 database: up
+        # 503 — база недоступна.
         '503':
           description: База даних недоступна
           content:
@@ -193,7 +218,9 @@ paths:
                 status: error
                 database: down
 
+# components — спільні частини, на які посилаються через $ref.
 components:
+  # Спільні параметри.
   parameters:
     Code:
       name: code
@@ -204,7 +231,9 @@ components:
         type: string
         example: aB3xK9q
 
+  # Схеми даних.
   schemas:
+    # Посилання так, як його повертає сервер (функція toLink у routes/links.js).
     Link:
       type: object
       required: [code, url, shortUrl, createdAt, clicks]
@@ -233,9 +262,11 @@ components:
           description: Кількість переходів (формує сервер)
           example: 0
 
+    # Тіло POST /api/links.
     CreateLinkRequest:
       type: object
       required: [url]
+      # additionalProperties: false — інших полів передавати не можна (checkBody поверне 400).
       additionalProperties: false
       properties:
         url:
@@ -250,6 +281,7 @@ components:
             Необов'язковий власний код: 3–32 символи (латиниця, цифри, _ і -).
             Слова api, docs і health зарезервовані.
 
+    # Тіло PATCH /api/links/{code}: лише url.
     UpdateLinkRequest:
       type: object
       required: [url]
@@ -261,6 +293,7 @@ components:
           maxLength: 2048
           description: Нова абсолютна адреса зі схемою http або https
 
+    # Єдиний формат усіх помилок: { error, message }.
     Error:
       type: object
       required: [error, message]
@@ -268,11 +301,13 @@ components:
         error:
           type: string
           description: Машинний код помилки
+          # Перелік машинних кодів помилок.
           enum: [invalid_body, invalid_url, invalid_alias, alias_taken, not_found, internal_error]
         message:
           type: string
           description: Опис помилки для людини
 
+    # Відповідь /health.
     Health:
       type: object
       required: [status, database]
@@ -284,6 +319,7 @@ components:
           type: string
           enum: [up, down]
 
+  # Готові відповіді, що повторюються в багатьох операціях.
   responses:
     BadRequest:
       description: |

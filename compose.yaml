@@ -1,33 +1,54 @@
+# compose.yaml — опис двох контейнерів (сервісів) і того, як запускати їх разом.
+# Команди: docker compose up --build (зібрати і запустити), docker compose down (зупинити).
+# Усі сервіси автоматично в одній мережі й бачать один одного за ІМЕНЕМ сервісу (server, db).
 services:
+  # Сервіс з нашим Node.js-сервером.
   server:
+    # Образ збирається з Dockerfile у поточній папці.
     build:
       context: .
+    # Передає всі змінні з .env у контейнер (DB_HOST, DB_PASSWORD, PORT ...).
     env_file: ./.env
     environment:
       NODE_ENV: production
+    # Публікує порт "порт_на_Mac:порт_у_контейнері" — тому працює http://localhost:8080.
     ports:
       - 8080:8080
+    # Запускати сервер лише коли база "здорова" (healthcheck нижче пройшов),
+    # а не просто коли стартував її контейнер — інакше перші запити до бази падали б.
     depends_on:
       db:
         condition: service_healthy
 
+  # Сервіс з базою PostgreSQL. Його ім'я "db" — це DB_HOST у .env.
   db:
+    # Готовий офіційний образ PostgreSQL 17, нічого не збираємо.
     image: postgres:17
+    # Якщо контейнер бази впаде — Docker перезапустить його.
     restart: always
+    # ${DB_USER} тощо Compose підставляє з файлу .env. Образ postgres за цими змінними створює
+    # користувача, пароль і базу — але ЛИШЕ при першій ініціалізації (порожній volume).
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
       - POSTGRES_DB=${DB_NAME}
+    # db-data — іменований volume: дані бази живуть поза контейнером і переживають docker compose down
+    # (зникають лише після docker compose down --volumes).
+    # Другий рядок кладе initdb.sql туди, звідки образ виконує скрипти ініціалізації.
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./initdb.sql:/docker-entrypoint-initdb.d/init.sql
+    # Порт 5432 доступний лише іншим контейнерам цієї мережі; на Mac він НЕ відкритий (на відміну від ports).
     expose:
       - 5432
+    # Перевірка "здоров'я": pg_isready кожні 5 с питає, чи база приймає з'єднання (до 5 спроб).
+    # На неї спирається depends_on: condition: service_healthy у сервісі server.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
+# Оголошення іменованих volume, що використовуються вище.
 volumes:
   db-data:

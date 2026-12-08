@@ -1,38 +1,38 @@
 # syntax=docker/dockerfile:1
 
-# Comments are provided throughout this file to help you get started.
-# If you need more help, visit the Dockerfile reference guide at
-# https://docs.docker.com/go/dockerfile-reference/
+# Dockerfile — рецепт збирання образу нашого сервера (створено командою docker init).
+# Кожна інструкція — окремий шар образу; Docker кешує шари і перезбирає лише змінені.
 
-# Want to help us make this template better? Share your feedback here: https://forms.gle/ybq9Krt8jtBL3iCk7
-
+# Версія Node.js (ARG — змінна, яку можна змінити при збиранні).
 ARG NODE_VERSION=26.10.0
 
+# Базовий образ: Node.js на Alpine Linux (дуже маленький дистрибутив).
 FROM node:${NODE_VERSION}-alpine
 
-# Use production node environment by default.
+# Режим production: Express працює швидше і не показує подробиць помилок.
 ENV NODE_ENV production
 
-
+# Робоча папка всередині контейнера: далі всі команди і COPY — відносно неї.
 WORKDIR /usr/src/app
 
-# Download dependencies as a separate step to take advantage of Docker's caching.
-# Leverage a cache mount to /root/.npm to speed up subsequent builds.
-# Leverage a bind mounts to package.json and package-lock.json to avoid having to copy them into
-# into this layer.
+# Залежності встановлюються ОКРЕМИМ кроком, ДО копіювання коду: якщо змінився лише код,
+# а package.json — ні, Docker візьме цей шар із кешу і не ставитиме пакети знову.
+# --mount=type=bind  — package.json і package-lock.json доступні лише під час цієї команди;
+# --mount=type=cache — кеш npm зберігається між збираннями.
+# npm ci — точне встановлення за package-lock.json; --omit=dev — без пакетів для розробки.
 RUN --mount=type=bind,source=package.json,target=package.json \
     --mount=type=bind,source=package-lock.json,target=package-lock.json \
     --mount=type=cache,target=/root/.npm \
     npm ci --omit=dev
 
-# Run the application as a non-root user.
+# Застосунок запускається не від root, а від звичайного користувача node — це безпечніше.
 USER node
 
-# Copy the rest of the source files into the image.
+# Копіюємо решту файлів проєкту (крім перелічених у .dockerignore, зокрема .env і node_modules).
 COPY . .
 
-# Expose the port that the application listens on.
+# Документує, що застосунок слухає порт 8080 (на Mac його відкриває ports у compose.yaml).
 EXPOSE 8080
 
-# Run the application.
+# Команда, яка виконується при старті контейнера.
 CMD node main.js
