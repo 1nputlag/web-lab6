@@ -109,12 +109,12 @@ paths:
 
   # Окреме посилання за кодом: GET, PATCH, DELETE.
   /api/links/{code}:
-    # Параметр {code} спільний для всіх методів цього шляху.
-    parameters:
-      - $ref: '#/components/parameters/Code'
     get:
       tags: [Links]
       operationId: getLink
+      # Параметр {code} описаний один раз у components, тут лише посилання $ref.
+      parameters:
+        - $ref: '#/components/parameters/Code'
       summary: Отримати інформацію про одне посилання
       responses:
         '200':
@@ -131,6 +131,9 @@ paths:
     patch:
       tags: [Links]
       operationId: updateLinkUrl
+      # Параметр {code} описаний один раз у components, тут лише посилання $ref.
+      parameters:
+        - $ref: '#/components/parameters/Code'
       summary: Змінити оригінальну адресу посилання
       description: Змінює лише поле url. Код, дата створення і лічильник переходів не змінюються.
       requestBody:
@@ -155,6 +158,9 @@ paths:
     delete:
       tags: [Links]
       operationId: deleteLink
+      # Параметр {code} описаний один раз у components, тут лише посилання $ref.
+      parameters:
+        - $ref: '#/components/parameters/Code'
       summary: Видалити посилання
       responses:
         # 204 — успіх без тіла відповіді.
@@ -167,11 +173,12 @@ paths:
 
   # Перехід за коротким посиланням — у корені сервера, не під /api.
   /{code}:
-    parameters:
-      - $ref: '#/components/parameters/Code'
     get:
       tags: [Redirect]
       operationId: followLink
+      # Параметр {code} описаний один раз у components, тут лише посилання $ref.
+      parameters:
+        - $ref: '#/components/parameters/Code'
       summary: Перейти за коротким посиланням
       description: |
         Перенаправляє на оригінальну адресу кодом 302 і збільшує лічильник переходів на 1.
